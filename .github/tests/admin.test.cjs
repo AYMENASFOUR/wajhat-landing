@@ -115,7 +115,7 @@ test('commercial dashboard remains owner-only and includes private navigation an
  const session=login(h),owner=call(h,{headers:{cookie:session}});
  assert.match(owner.body,/id="workspace"/);assert.match(owner.body,/data-view="overview"/);
  assert.match(owner.body,/data-view="github"/);assert.match(owner.body,/id="inventory-search"/);
- assert.match(owner.body,/v2\.1\.0/);
+ assert.match(owner.body,/v2\.1\.1/);
  const expiry=Number(owner.body.match(/data-expires="(\d+)"/)[1]);
  assert.ok(expiry>Math.floor(Date.now()/1000));assert.ok(expiry<=Math.floor(Date.now()/1000)+900);
  const script=owner.body.match(/<script>([\s\S]*?)<\/script>/)[1];
@@ -175,4 +175,17 @@ test('mail directory is authenticated, deduplicated and uses provider-owned dest
 test('invalid mail directory fails closed without breaking dashboard',()=>{
  const h=fresh();process.env.WAJHAT_ADMIN_MAIL='invalid';
  const r=call(h,{headers:{cookie:login(h)}});assert.equal(r.statusCode,200);assert.match(r.body,/لم تُسجل حسابات بريد بعد/);
+});
+
+test('Bitwarden shortcut is owner-only, opens the official vault and has no credential integration',()=>{
+ const h=fresh();
+ for(const url of ['/admin','/api/admin']){
+  const guest=call(h,{url});assert.doesNotMatch(guest.body,/vault\.bitwarden\.com|خزنة كلمات المرور/);
+ }
+ const owner=call(h,{headers:{cookie:login(h)}});
+ assert.match(owner.body,/<a class="vault-entry" href="https:\/\/vault\.bitwarden\.com\/" target="_blank" rel="noopener noreferrer"/);
+ assert.match(owner.body,/خزنة كلمات المرور/);
+ assert.match(owner.body,/v2\.1\.1/);
+ assert.doesNotMatch(owner.body,/<iframe|api\.bitwarden\.com/);
+ assert.match(owner.headers['cache-control'],/no-store/);
 });
