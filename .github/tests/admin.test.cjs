@@ -6,7 +6,7 @@ const pw='test-fixture-not-a-real-password-1234',seed='GEZDGNBVGY3TQOJQGEZDGNBVG
 const salt=Buffer.alloc(16,17),key=Buffer.alloc(32,23),authConfig=JSON.stringify({v:1,salt:salt.toString('hex'),verifier:crypto.pbkdf2Sync(pw,salt,600000,32,'sha256').toString('hex'),sessionKey:key.toString('hex'),totp:seed});
 const fixture={asOf:'2026-11-27',github:[{name:'PRIVATE_TEST_RECORD <script>',account:'test',status:'private',url:'https://github.com/example/example'}],vercel:[],supabase:[],products:[{name:'Test project',status:'test',next:'test only',links:[{label:'dangerous',url:'javascript:alert(1)'}]}]};
 function fresh(configured=true){
- for(const k of ['WAJHAT_ADMIN_AUTH','WAJHAT_ADMIN_INVENTORY','WAJHAT_ADMIN_PASSWORD'])delete process.env[k];
+ for(const k of ['WAJHAT_ADMIN_AUTH','WAJHAT_ADMIN_INVENTORY','WAJHAT_ADMIN_PASSWORD','WAJHAT_ADMIN_MAIL'])delete process.env[k];
  process.env.WAJHAT_ADMIN_INVENTORY=JSON.stringify(fixture);
  if(configured)process.env.WAJHAT_ADMIN_AUTH=authConfig
  delete require.cache[mod];return require(mod);
@@ -115,7 +115,7 @@ test('commercial dashboard remains owner-only and includes private navigation an
  const session=login(h),owner=call(h,{headers:{cookie:session}});
  assert.match(owner.body,/id="workspace"/);assert.match(owner.body,/data-view="overview"/);
  assert.match(owner.body,/data-view="github"/);assert.match(owner.body,/id="inventory-search"/);
- assert.match(owner.body,/v2\.0\.0/);
+ assert.match(owner.body,/v2\.1\.0/);
  const expiry=Number(owner.body.match(/data-expires="(\d+)"/)[1]);
  assert.ok(expiry>Math.floor(Date.now()/1000));assert.ok(expiry<=Math.floor(Date.now()/1000)+900);
  const script=owner.body.match(/<script>([\s\S]*?)<\/script>/)[1];
@@ -146,4 +146,33 @@ test('dashboard navigation, local search and server-anchored countdown behavior'
  search.value='beta';listeners.input();assert.equal(rows[0].hidden,true);assert.equal(rows[1].hidden,false);assert.equal(count.textContent,'1 / 2');
  loc.hash='#github';listeners.hashchange();assert.equal(views[1].hidden,false);assert.equal(views[0].hidden,true);assert.equal(search.value,'');assert.equal(nav[1]['aria-current'],'page');
  assert.match(session.textContent,/15:00/);elapsed=901000;tick();assert.equal(loc.redirect,'/admin');
+});
+
+test('mail directory is authenticated, deduplicated and uses provider-owned destinations only',()=>{
+ const h=fresh();process.env.WAJHAT_ADMIN_MAIL=JSON.stringify([
+ {address:'qa+fixture@gmail.com',provider:'gmail',label:'Test Gmail',url:'https://evil.example'},
+ {address:'QA+fixture@gmail.com',provider:'gmail'},
+ {address:'qa-fixture@yahoo.com',provider:'yahoo'},
+ {address:'qa@example.com',provider:'forward',destination:'qa+fixture@gmail.com'},
+ {address:'qa@outlook.com',provider:'outlook',label:'<script>evil</script>'},
+ {address:'qa@evil.example',provider:'gmail'},
+ {address:'qa@evil.example',provider:'unknown'},
+ {address:'invalid@example.com',provider:'forward',destination:'javascript:evil'}
+ ]);
+ for(const url of ['/admin','/api/admin']){
+  const guest=call(h,{url});assert.doesNotMatch(guest.body,/qa\+fixture@gmail\.com|data-view="mail"/);
+ }
+ const owner=call(h,{headers:{cookie:login(h)}});
+ assert.match(owner.body,/data-view="mail"/);assert.match(owner.body,/data-nav="mail"/);
+ assert.match(owner.body,/4 عناوين مسجلة/);
+ assert.match(owner.body,/https:\/\/mail\.google\.com\/mail\/\?authuser=qa%2Bfixture%40gmail\.com/);
+ assert.match(owner.body,/https:\/\/mail\.yahoo\.com\//);assert.match(owner.body,/https:\/\/outlook\.live\.com\/mail\//);
+ assert.match(owner.body,/ليس صندوقًا مستقلًا/);assert.match(owner.body,/&lt;script&gt;evil&lt;\/script&gt;/);
+ assert.doesNotMatch(owner.body,/href="https:\/\/evil\.example|qa@evil\.example|invalid@example\.com/);
+ assert.match(owner.body,/rel="noopener noreferrer"/);
+ assert.match(owner.headers['cache-control'],/no-store/);
+});
+test('invalid mail directory fails closed without breaking dashboard',()=>{
+ const h=fresh();process.env.WAJHAT_ADMIN_MAIL='invalid';
+ const r=call(h,{headers:{cookie:login(h)}});assert.equal(r.statusCode,200);assert.match(r.body,/لم تُسجل حسابات بريد بعد/);
 });
