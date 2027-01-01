@@ -1,4 +1,6 @@
-# WAJHAT — دليل التطبيقات
+# WAJHAT PORTAL — بوابة تطبيقات واجهات
+
+الموقع الرسمي: https://www.wajhat.co/ — اسم المستودع التقني الحالي: `wajhat-landing`.
 
 صفحة عربية مستقلة (HTML/CSS/JavaScript)؛ لا تحتاج قاعدة بيانات أو حزمة بناء.
 
